@@ -219,10 +219,10 @@ There is NO WARRANTY, to the extent permitted by law.""")
 			fields = len(self.__device_id)
 
 			# Make sure no number are too large or too small
-			self.__device_id = filter(
+			self.__device_id = list(filter(
 					lambda x: (x >= 0) and (x <= 255),
 					map(lambda x: int(x, 16), self.__device_id)
-					)
+					))
 			if fields != len(self.__device_id):
 				raise Exception('Device id field(s) out of range.')
 
@@ -273,7 +273,7 @@ There is NO WARRANTY, to the extent permitted by law.""")
 				)
 
 		# Make sure we managed to open the device succesfully
-		if not self.__device.isOpen():
+		if not self.__device.is_open:
 			raise Exception('Unable to open the serial device.')
 
 		# Create the flasher
@@ -285,7 +285,7 @@ There is NO WARRANTY, to the extent permitted by law.""")
 			try:
 				self.__flasher.clock_validate()
 				self.__flasher.baud_set(options.baud)
-			except m16c.FlasherException, (error):
+			except m16c.FlasherException as error:
 				if self.__safe:
 					raise
 				else:
@@ -293,7 +293,7 @@ There is NO WARRANTY, to the extent permitted by law.""")
 					self.__flasher.baud_set_force(options.baud)
 					self.__flasher.status_clear()
 		else:
-			self.__device.setBaudrate(options.baud)
+			self.__device.baudrate = options.baud
 
 		# Set the reset pin, either RTS or DTR.
 		self.__reset_pin = options.reset_pin
@@ -378,7 +378,7 @@ There is NO WARRANTY, to the extent permitted by law.""")
 				raise Exception('Range 0 not allowed when reading flash.')
 
 		# And start dumping the data.
-		data = str()
+		data = b''
 		for i in self.__address:
 			(addr, rng)= (i[0], i[1])
 			while rng > 0:
@@ -398,7 +398,7 @@ There is NO WARRANTY, to the extent permitted by law.""")
 			file.write(data)
 			file.close()
 		else:
-			sys.stdout.write(data)
+			sys.stdout.buffer.write(data)
 
 
 	def __flash_write(self):

@@ -141,19 +141,19 @@ class Flasher:
 
 		self.__clock_validated = True
 
-		if self.__device.getBaudrate() == baud:
+		if self.__device.baudrate == baud:
 			return
 
 		if not baud in [9600, 19200, 38400, 57600]:
 			raise FlasherException('Invalid baud rate.')
 
-		self.__device.setBaudrate(baud)
+		self.__device.baudrate = baud
 
 	def baud_set(self, baud):
 		
 		self.__sanity(id_validation=False, clock_validation=True)
 
-		if self.__device.getBaudrate() == baud:
+		if self.__device.baudrate == baud:
 			return
 
 		try:
@@ -165,11 +165,11 @@ class Flasher:
 		self.__device.write(cmd_baud_set)
 		if self.__device.read() != cmd_baud_set:
 			raise FlasherException('Set baudrate failed.')
-		self.__device.setBaudrate(baud)
+		self.__device.baudrate = baud
 
 	def baud_get(self, baud):
-		
-		return self.__device.getBaudrate()
+
+		return self.__device.baudrate
 
 	def id_validate(self, device_id, device_id_addr=0x0fffdf):
 

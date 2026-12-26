@@ -101,7 +101,7 @@ class SRecFile:
 		if csum != csum_calc:
 			raise SRecException('Invalid checksum in S-Record.')
 
-		if self.__segments.has_key(addr):
+		if addr in self.__segments:
 			raise SRecException('Duplicate address in S-Record file.')
 
 		self.__segments[addr] = data
@@ -168,8 +168,7 @@ class SRecFile:
 		"""For internal use ONLY!"""
 
 		# Sort on the address, ascending
-		segments = self.__segments.items()
-		segments.sort(key=lambda x: x[0])
+		segments = sorted(self.__segments.items(), key=lambda x: x[0])
 
 		# Merge all consecutive segments.
 		cur = segments[0]
@@ -208,4 +207,4 @@ class SRecFile:
 	def dump_segments(self):
 		for i in self.__segments:
 			print('Address: 0x%04x' % i[0])
-			print('Data: ' + '%02x'*len(i[1]) % tuple(map(ord, i[1])))
+			print('Data: ' + '%02x'*len(i[1]) % tuple(i[1]))

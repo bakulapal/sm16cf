@@ -20,5 +20,5 @@
 #    along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #
 
-from Flasher import *
-from M16CFlashApp import *
+from .Flasher import *
+from .M16CFlashApp import *
