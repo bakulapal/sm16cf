@@ -155,6 +155,32 @@ There is NO WARRANTY, to the extent permitted by law.""")
 				default=False,
 				help='With --single-wire, log every write/echo/read on stderr.'
 				)
+		parser.add_option(
+				'--enter-mode3',
+				dest='enter_mode3',
+				action='store_true',
+				default=False,
+				help='Automatically enter R8C boot mode 3 before connecting: '
+				'hold a UART BREAK (drives the shared MODE wire low), pulse '
+				'RESET via --reset-pin, then release so MODE idles high. '
+				'Requires --single-wire and --reset-pin.'
+				)
+		parser.add_option(
+				'--reset-invert',
+				dest='reset_invert',
+				action='store_true',
+				default=False,
+				help='Invert reset polarity (assert RESET with the line HIGH '
+				'instead of LOW).'
+				)
+		parser.add_option(
+				'--mode-hold',
+				dest='mode_hold',
+				type='float',
+				default=0.02,
+				help='With --enter-mode3, seconds to keep MODE low after RESET '
+				'is released, before letting it rise (must stay <0.1; default 0.02).'
+				)
 		
 		self.__action = None
 		self.__action_map = [
@@ -317,6 +343,20 @@ There is NO WARRANTY, to the extent permitted by law.""")
 					verify_echo=options.sw_verify_echo,
 					turnaround=options.sw_turnaround,
 					debug=options.sw_debug
+					)
+
+		# Optionally drive the R8C into boot mode 3 before we try to talk.
+		# Done here (after wrapping, before Flasher) so clock_validate runs
+		# against a chip that is already listening in the boot ROM.
+		if options.enter_mode3:
+			if not options.single_wire:
+				raise Exception('--enter-mode3 requires --single-wire '
+						'(the MODE pin is the shared TX/RX wire).')
+			self.__enter_mode3(
+					options.reset_pin,
+					options.reset_time if options.reset_time else 0.05,
+					options.reset_invert,
+					options.mode_hold
 					)
 
 		# Create the flasher
@@ -484,6 +524,56 @@ There is NO WARRANTY, to the extent permitted by law.""")
 		
 		if self.__input_file == None:
 			raise Exception('No input file was given.')
+
+	def __enter_mode3(self, reset_pin, reset_time, reset_invert, mode_hold):
+		"""Drive the R8C into standard-serial boot mode 3 (single wire).
+
+		Entry rule: MODE must be LOW across a RESET pulse, then HIGH when it
+		is sampled ~200 ms after RESET is released (HIGH selects mode 3).
+
+		Because the MODE pin is the shared TX/RX wire, we pull it low with a
+		UART BREAK on TXD (through the series resistor), pulse RESET on an
+		FTDI modem line, then clear the BREAK so the on-board pull-up (and the
+		idle-high TXD) raise MODE before the sample point. RESET is the only
+		signal the adapter cannot reach over the data wire, hence --reset-pin.
+		"""
+
+		if reset_pin is None:
+			raise Exception('--enter-mode3 requires --reset-pin (rts or dtr).')
+
+		pin = reset_pin.lower()
+		if pin == 'rts':
+			set_reset = self.__device.setRTS
+		elif pin == 'dtr':
+			set_reset = self.__device.setDTR
+		else:
+			raise Exception('Unknown reset pin \'%s\', use \'rts\' or \'dtr\'.'
+					% reset_pin)
+
+		# pyserial setRTS/setDTR(True) ASSERTS the modem line (FTDI drives the
+		# pin LOW), which matches an active-low RESET. --reset-invert flips it.
+		assert_reset   = (not reset_invert)
+		deassert_reset = reset_invert
+
+		if mode_hold >= 0.1:
+			raise Exception('--mode-hold must be < 0.1 s (MODE has to be high '
+					'by the ~200 ms mode-select sample).')
+
+		# MODE low via BREAK on the shared wire.
+		self.__device.break_condition = True
+		time.sleep(0.005)
+
+		# RESET pulse (held low well past the >=30 ms minimum).
+		set_reset(assert_reset)
+		time.sleep(reset_time)
+		set_reset(deassert_reset)   # t0 = RESET released
+
+		# Keep MODE low a touch, then release; it rises via pull-up + idle TXD.
+		time.sleep(mode_hold)
+		self.__device.break_condition = False
+
+		# Wait past the ~200 ms mode-select sample before any serial traffic.
+		time.sleep(0.3)
 
 	def __device_reset(self):
 		"""For internal use ONLY!"""
