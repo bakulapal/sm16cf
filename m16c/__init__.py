@@ -21,4 +21,5 @@
 #
 
 from .Flasher import *
+from .SingleWire import *
 from .M16CFlashApp import *

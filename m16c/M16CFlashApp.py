@@ -24,6 +24,7 @@
 
 import serial, m16c, struct, sys, time, srec
 from optparse import OptionParser, SUPPRESS_HELP
+from .SingleWire import SingleWireDevice
 
 class M16CFlashApp:
 	"""Serial flasher for M16, application class."""
@@ -122,6 +123,37 @@ There is NO WARRANTY, to the extent permitted by law.""")
 				action='store_false',
 				default=True,
 				help='Enable unsafe assumptions (do not use unless you know what you are doing!!!).'
+				)
+		parser.add_option(
+				'--single-wire',
+				dest='single_wire',
+				action='store_true',
+				default=False,
+				help='Use single-wire half-duplex transport (R8C boot "mode 3" '
+				'on the MODE pin). TXD and RXD must be tied together.'
+				)
+		parser.add_option(
+				'--sw-verify-echo',
+				dest='sw_verify_echo',
+				action='store_true',
+				default=False,
+				help='With --single-wire, verify the half-duplex echo matches '
+				'what was sent (fails on line contention/wrong baud).'
+				)
+		parser.add_option(
+				'--sw-turnaround',
+				dest='sw_turnaround',
+				type='float',
+				default=0.0,
+				help='With --single-wire, seconds to wait after the echo before '
+				'reading the reply, to let the shared line settle (default: 0).'
+				)
+		parser.add_option(
+				'--sw-debug',
+				dest='sw_debug',
+				action='store_true',
+				default=False,
+				help='With --single-wire, log every write/echo/read on stderr.'
 				)
 		
 		self.__action = None
@@ -275,6 +307,17 @@ There is NO WARRANTY, to the extent permitted by law.""")
 		# Make sure we managed to open the device succesfully
 		if not self.__device.is_open:
 			raise Exception('Unable to open the serial device.')
+
+		# For single-wire boot "mode 3", wrap the port in a half-duplex
+		# transport that swallows the TX->RX echo. The protocol/command
+		# layer (Flasher) is identical to two-wire mode 2 and stays unchanged.
+		if options.single_wire:
+			self.__device = SingleWireDevice(
+					self.__device,
+					verify_echo=options.sw_verify_echo,
+					turnaround=options.sw_turnaround,
+					debug=options.sw_debug
+					)
 
 		# Create the flasher
 		self.__flasher = m16c.Flasher(
