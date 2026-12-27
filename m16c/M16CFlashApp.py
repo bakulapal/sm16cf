@@ -174,6 +174,14 @@ There is NO WARRANTY, to the extent permitted by law.""")
 				'instead of LOW).'
 				)
 		parser.add_option(
+				'--r8c-autobaud',
+				dest='r8c_autobaud',
+				action='store_true',
+				default=False,
+				help='Use the R8C bit-rate adjustment order (sixteen 0x00 then '
+				'0xB0) instead of the M16C order. Needed for R8C/1x-2x parts.'
+				)
+		parser.add_option(
 				'--mode-hold',
 				dest='mode_hold',
 				type='float',
@@ -366,7 +374,10 @@ There is NO WARRANTY, to the extent permitted by law.""")
 				)
 		if not self.__flasher.clock_validated():
 			try:
-				self.__flasher.clock_validate()
+				if options.r8c_autobaud:
+					self.__flasher.clock_validate_r8c()
+				else:
+					self.__flasher.clock_validate()
 				self.__flasher.baud_set(options.baud)
 			except m16c.FlasherException as error:
 				if self.__safe:

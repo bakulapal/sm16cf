@@ -131,6 +131,53 @@ class Flasher:
 
 		self.__clock_validated = True
 
+	def clock_validate_r8c(self):
+		"""R8C/1x-2x bit-rate adjustment (boot ROM, async mode 2 & 3).
+
+		Per Renesas R01AN0334EJ section 2.2 the host must first send the
+		standard-time data (0x00) sixteen times at 9600 bps so the on-chip
+		boot ROM can measure the bit width, and only THEN the bit-rate
+		command (0xB0), which the MCU echoes once synced. This differs from
+		the M16C order in clock_validate() (0xB0 first), so a correctly reset
+		R8C stays mute under that method.
+		"""
+
+		if self.__clock_validated:
+			raise FlasherException('Clock already validated.')
+
+		zero = struct.pack("B", 0x00)
+		cmd_clock = struct.pack("B", 0xb0)
+
+		# Flush anything left from boot entry (break-null, line glitches).
+		try:
+			self.__device.reset_input_buffer()
+		except Exception:
+			self.__device.read()
+
+		# Sixteen standard-time bytes to train the bit rate (one-way; the
+		# single-wire wrapper swallows each byte's own echo).
+		for i in range(16):
+			self.__device.write(zero)
+			time.sleep(0.02)
+
+		# Drop any bytes the MCU may have produced during training, so the
+		# bit-rate reply is the next thing we read.
+		try:
+			self.__device.reset_input_buffer()
+		except Exception:
+			pass
+
+		# Bit-rate 9600 command; the MCU returns it when synced.
+		self.__device.write(cmd_clock)
+		if self.__device.read() != cmd_clock:
+			raise FlasherException(
+					'Could not connect: R8C bit-rate adjustment failed '
+					'(no 0xB0 reply after 16x 0x00). Check the MCU actually '
+					'reset into boot mode 3.'
+					)
+
+		self.__clock_validated = True
+
 	def clock_validated(self):
 
 		return self.__clock_validated
